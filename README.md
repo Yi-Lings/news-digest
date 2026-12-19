@@ -6,6 +6,22 @@ Cheapcoding News 是一份面向英语学习的每日双语新闻：每天聚合
 
 当前主分支源码版本为 `1.4.0`。候选 tag 使用 `v1.4.0tN` 命名，稳定版与候选版都必须使用同一 Release 提供的 immutable image digest 部署；线上实际运行版本以 GitHub Release、部署台账和容器 revision 为准。
 
+## 本地体验
+
+先准备 Git、uv 和 [Python 3.13.x](pyproject.toml)（≥3.13 且 <3.14）。首次同步依赖需要联网。本地演示不需要 Docker、真实 provider、SMTP 或支付服务：
+
+```bash
+git clone https://github.com/Yi-Lings/news-digest.git
+cd news-digest
+uv sync --locked
+uv run news-digest build --fixtures tests/fixtures/demo
+uv run news-digest preview --port 8618 --automation-demo
+```
+
+打开 <http://127.0.0.1:8618/> 或 <http://127.0.0.1:8618/admin/>。`--automation-demo` 使用隔离 SQLite、固定任务和 fake provider，不访问外部 API 或 SMTP。真实 provider、SMTP、支付和生产数据测试必须单独授权，不要把密钥写入仓库。
+
+**版本选择**　[稳定版 v1.2.19](https://github.com/Yi-Lings/news-digest/releases/tag/v1.2.19) 与 [候选版 v1.4.0t37](https://github.com/Yi-Lings/news-digest/releases/tag/v1.4.0t37) 分开发行。上面演示使用默认分支，生产升级前请先读下方版本边界。
+
 ## 实际运行界面
 
 下面的图片均于 2026-09-01 从实际运行中的 [news.cheapcoding.top](https://news.cheapcoding.top/) 采集，保留完整页面结构和关键操作状态。涉及账号、邮箱、订单/交易号、支付配置、SMTP 身份、Provider 地址以及诊断/收件人标识的区域均已做不可逆遮挡；新闻内容和日期会随每日刊期变化。
@@ -123,20 +139,6 @@ Admin 沿用编辑台视觉，以下截图覆盖模型、邮件、用户、付�
 | 投递状态 | 查看刊期和逐收件人 `sent` / `failed` / `unknown`，仅重试确定失败项，并显示归档和状态同步告警。 |
 
 页面不会回显 API key、PKey、SMTP 密码、完整邮箱或完整 provider 响应；诊断 ID 和日志只使用脱敏信息。
-
-## 本地体验
-
-本地演示不需要 Docker、真实 provider、SMTP 或支付服务：
-
-```bash
-git clone https://github.com/Yi-Lings/news-digest.git
-cd news-digest
-uv sync --locked
-uv run news-digest build --fixtures tests/fixtures/demo
-uv run news-digest preview --port 8618 --automation-demo
-```
-
-打开 <http://127.0.0.1:8618/> 或 <http://127.0.0.1:8618/admin/>。`--automation-demo` 使用隔离 SQLite、固定任务和 fake provider，不访问外部 API 或 SMTP。真实 provider、SMTP、支付和生产数据测试必须单独授权，不要把密钥写入仓库。
 
 ## 生产部署与升级
 
