@@ -218,32 +218,34 @@ class SiteHarness:
     def member_session(
         self, email: str, *, paid: bool = False, is_admin: bool = False
     ) -> tuple[db.User, dict[str, str]]:
+        # The live HTTP server checks membership against UTC, not the issue date.
+        auth_now = dt.datetime.now(dt.UTC)
         conn = db.connect(self.db_path)
         user = db.upsert_pending_user(
             conn,
             email=email,
             email_key=db.delivery_recipient_key(email),
             password_hash=accounts.hash_password("password123"),
-            now=NOW.isoformat(),
+            now=auth_now.isoformat(),
         )
-        user = db.activate_user(conn, email_key=user.email_key, now=NOW.isoformat())
+        user = db.activate_user(conn, email_key=user.email_key, now=auth_now.isoformat())
         if is_admin:
-            user = db.set_user_admin(conn, user.id, is_admin=True, now=NOW.isoformat())
+            user = db.set_user_admin(conn, user.id, is_admin=True, now=auth_now.isoformat())
         if paid:
             user = db.grant_paid_until(
                 conn,
                 user.id,
                 plan="monthly",
-                paid_until=(NOW + dt.timedelta(days=31)).isoformat(),
-                now=NOW.isoformat(),
+                paid_until=(auth_now + dt.timedelta(days=31)).isoformat(),
+                now=auth_now.isoformat(),
             )
         token = f"session-token-{user.id}-with-enough-entropy-123456"
         db.create_user_session(
             conn,
             token_digest=hashlib.sha256(token.encode()).hexdigest(),
             user_id=user.id,
-            expires_at=(NOW + dt.timedelta(days=3650)).isoformat(),
-            now=NOW.isoformat(),
+            expires_at=(auth_now + dt.timedelta(days=3650)).isoformat(),
+            now=auth_now.isoformat(),
         )
         conn.close()
         return user, {"nd_user_session": token}
@@ -494,21 +496,22 @@ class TestStaticAndPaywall:
 
     def test_paid_user_reads_archive(self, site):
         site.set_paywall(True)
+        auth_now = dt.datetime.now(dt.UTC)
         conn = db.connect(site.db_path)
         user = db.upsert_pending_user(
             conn,
             email="paid@example.com",
             email_key=db.delivery_recipient_key("paid@example.com"),
             password_hash="pbkdf2_sha256$1$00$00",
-            now=NOW.isoformat(),
+            now=auth_now.isoformat(),
         )
-        db.activate_user(conn, email_key=user.email_key, now=NOW.isoformat())
+        db.activate_user(conn, email_key=user.email_key, now=auth_now.isoformat())
         db.grant_paid_until(
             conn,
             user.id,
             plan="monthly",
-            paid_until=(NOW + dt.timedelta(days=30)).isoformat(),
-            now=NOW.isoformat(),
+            paid_until=(auth_now + dt.timedelta(days=30)).isoformat(),
+            now=auth_now.isoformat(),
         )
         refreshed = db.user_by_id(conn, user.id)
         token = "paid-session-token-with-enough-entropy"
@@ -516,8 +519,8 @@ class TestStaticAndPaywall:
             conn,
             token_digest=hashlib.sha256(token.encode()).hexdigest(),
             user_id=user.id,
-            expires_at=(NOW + dt.timedelta(days=3650)).isoformat(),
-            now=NOW.isoformat(),
+            expires_at=(auth_now + dt.timedelta(days=3650)).isoformat(),
+            now=auth_now.isoformat(),
         )
         conn.close()
         assert refreshed.status == "active"
@@ -534,13 +537,14 @@ class TestStaticAndPaywall:
 class TestMembership:
     def test_expired_member_can_disable_but_not_enable_newsletter(self, site):
         user, cookies = site.member_session("expired@example.com")
+        auth_now = dt.datetime.now(dt.UTC)
         conn = db.connect(site.db_path)
         db.grant_paid_until(
             conn, user.id, plan="monthly",
-            paid_until=(NOW - dt.timedelta(days=1)).isoformat(), now=NOW.isoformat(),
+            paid_until=(auth_now - dt.timedelta(days=1)).isoformat(), now=auth_now.isoformat(),
         )
         db.set_member_newsletter_subscription(
-            conn, user.email, enabled=True, now=NOW.isoformat(),
+            conn, user.email, enabled=True, now=auth_now.isoformat(),
         )
         status, headers, page = site.get("/subscribe", cookies=cookies)
         assert status == 200 and "会员到期期间暂停发送" in page
@@ -570,18 +574,19 @@ class TestMembership:
         assert "当前账号尚无有效付费会员" in page
         assert 'action="/newsletter"' not in page
 
+        auth_now = dt.datetime.now(dt.UTC)
         conn = db.connect(site.db_path)
         db.grant_paid_until(
             conn,
             user.id,
             plan="monthly",
-            paid_until=(NOW + dt.timedelta(days=31)).isoformat(),
-            now=NOW.isoformat(),
+            paid_until=(auth_now + dt.timedelta(days=31)).isoformat(),
+            now=auth_now.isoformat(),
         )
         db.set_settings(
             conn,
             {"monthly_discount_percent": "20", "yearly_discount_percent": "30"},
-            now=NOW.isoformat(),
+            now=auth_now.isoformat(),
         )
         conn.close()
         status, headers, page = site.get("/subscribe", cookies=cookies)
